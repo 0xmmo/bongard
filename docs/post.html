@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Does thinking make a model smarter? A Bongard stress-test</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+  :root { --fg:#1a1a1a; --muted:#6b6b6b; --line:#e6e6e6; --bg:#fff;
+          --openai:#10a37f; --anthropic:#d97757; --google:#4285f4;
+          --prop:#4285f4; --rel:#d9534f; --accent:#3b6fb0; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.65 Georgia, "Times New Roman", serif; color: var(--fg); background: var(--bg);
+         margin: 0 auto; max-width: 760px; padding: 48px 22px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; font-family: ui-monospace, Menlo, monospace; letter-spacing: -.3px; }
+  h2 { font-size: 21px; margin: 40px 0 6px; font-family: ui-monospace, Menlo, monospace; }
+  .dek { color: var(--muted); font-size: 18px; margin: 0 0 6px; }
+  .byline { color: var(--muted); font-size: 13px; font-family: ui-monospace, Menlo, monospace; margin: 0 0 28px; border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+  p { margin: 14px 0; }
+  a { color: var(--accent); }
+  figure { margin: 22px 0 8px; }
+  .plot { width: 100%; height: 370px; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; font-family: ui-monospace, Menlo, monospace; }
+  .takeaway { border-left: 3px solid var(--accent); padding: 2px 0 2px 16px; margin: 16px 0; color:#222; font-style: italic; }
+  code { background:#f3f3f3; padding:1px 5px; border-radius:3px; font-size:13.5px; }
+  .note { background:#fafafa; border:1px solid var(--line); border-radius:6px; padding:14px 18px; font-size:14px; color:#333; }
+  .note h2 { margin-top: 0; font-size: 16px; }
+  ul { padding-left: 22px; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 40px 0; }
+  .parthead { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; letter-spacing: .6px; text-transform: uppercase;
+              color: var(--accent); margin: 56px 0 0; border-top: 2px solid var(--accent); padding-top: 12px; }
+  .parthead b { display:block; font-size: 19px; letter-spacing: -.2px; text-transform: none; color: var(--fg); margin-top: 4px; }
+  .parthead span { display:block; text-transform: none; letter-spacing: 0; color: var(--muted); font-size: 13.5px; font-family: Georgia, serif; margin-top: 6px; }
+  .parthead + h2 { margin-top: 26px; }
+  .pair { display:flex; gap:18px; flex-wrap:wrap; }
+  .pair figure { flex:1 1 300px; margin:0; }
+  .board { width:100%; border:1px solid var(--line); border-radius:4px; }
+  .gallery { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:18px 0; }
+  .gallery figure { margin:0; }
+  .gallery figcaption { font-size:11.5px; }
+  .score { color:var(--rel); font-weight:bold; }
+</style>
+</head>
+<body>
+
+<h1>Does thinking make a model smarter?</h1>
+<p class="dek">Three frontier models, every thinking knob they expose, against the classic Bongard problems — what all that reasoning actually buys, and what still breaks them.</p>
+<p class="byline">ai-psych-lab · bongard · 2026 · <a href="index.html">interactive data explorer →</a></p>
+
+<p><a href="https://en.wikipedia.org/wiki/Bongard_problem">Bongard problems</a> are little visual logic puzzles: twelve hand-drawn boxes, six on the left and six on the right, and a single hidden rule that separates the two groups (say, <em>"left = outline figures, right = solid figures"</em>). They've been a thorn in machine vision since 1967 because they need genuine abstraction, not pattern-matching. In 2024, the best vision-language models scored ~17–21% on the classic set.</p>
+
+<p>Two years later, frontier models can also <em>think</em> before answering — burning hidden "reasoning tokens" to deliberate. Every major lab now exposes a knob for how hard to think. So we asked two questions. First: <strong>does turning that knob up actually help on Bongard problems — and what does it cost?</strong> Then: <strong>once you account for thinking, what kinds of abstraction still break a frontier model?</strong></p>
+
+<p>We ran three flagships — OpenAI <code>gpt-5.5</code>, Anthropic <code>claude-opus-4-8</code>, Google <code>gemini-3.1-pro</code> — against the original Foundalis Bongard set, asking each to state the rule, with a cheap model judging every answer against the known solution. Everything ran locally except the model calls; the full dataset is in the <a href="index.html">explorer</a>.</p>
+
+<p class="parthead">Part I
+  <b>Does more thinking help — and what does it cost?</b>
+  <span>A deep sweep of the first 50 problems (the easier classics), running each model across its <em>entire</em> native thinking ladder, top to bottom.</span>
+</p>
+
+<h2>1 · Thinking helps — but it depends who's thinking</h2>
+<p>Turn reasoning on and accuracy jumps — but only for some. For <code>gpt-5.5</code>, thinking is transformative: with reasoning <em>off</em> it scores 0.45, barely above guessing; turn it to max and it nearly doubles to 0.93. Google's <code>gemini-3.1-pro</code> is already strong at its lowest setting and barely moves. And <code>opus-4-8</code> stays stuck in the 0.56–0.65 range until its very highest "max" effort.</p>
+<figure><div id="fig1" class="plot"></div>
+<figcaption>Rule-induction accuracy vs thinking level, per model. (Opus xhigh/max: n=20; all others n=50.)</figcaption></figure>
+<p class="takeaway">For one model, reasoning is the difference between coin-flip and near-solved. For another, it's almost irrelevant.</p>
+
+<h2>2 · More thinking is not always better</h2>
+<p>Pool every call together and plot accuracy against how many reasoning tokens were actually spent, and a striking shape appears: an <strong>inverted-U</strong>. A little thinking helps enormously (0 tokens → 0.55; a few hundred → 0.89). But past that, accuracy <em>falls</em> — and the calls that burned 3,000+ tokens did <em>worse</em> (0.61) than the ones that thought briefly.</p>
+<figure><div id="fig2" class="plot"></div>
+<figcaption>Accuracy vs reasoning tokens spent, all 590 calls pooled into bins. Point labels show n.</figcaption></figure>
+<p>Some of this is a confound worth naming (see §5): models spend the most tokens on the hardest problems, which they'd fail anyway. But it isn't <em>only</em> that — even restricting to the hardest problems, the heaviest-thinking attempts (3k+ tokens, 0.35) underperform moderate ones (800–3k, 0.54). There's a real flavor of over-thinking here: when a model spirals to 8,000–14,000 tokens on one puzzle, it usually isn't on its way to the right answer.</p>
+<p class="takeaway">The sweet spot was a few hundred reasoning tokens. The biggest "thinks" were among the worst answers.</p>
+
+<h2>3 · What a right answer costs</h2>
+<p>Because reasoning tokens are billed as output, "think harder" is also "pay more" — and the prices diverge wildly. Plotting cost-per-call against accuracy, OpenAI <code>gpt-5.5</code> traces a clean efficiency frontier, reaching 0.93 for under 3¢. Opus sits far off it: <code>max</code> effort costs <strong>$0.31 a call — 10× more — for lower accuracy (0.83)</strong>. At Opus's $75/M output price, a single hard puzzle once cost $1.81 and four minutes.</p>
+<figure><div id="fig3" class="plot"></div>
+<figcaption>Cost per call (log scale) vs accuracy, one point per model × thinking level.</figcaption></figure>
+<p class="takeaway">The most accurate setting we tested was also one of the cheapest. The most expensive was Pareto-dominated.</p>
+
+<h2>4 · A "medium" is not a medium</h2>
+<p>Every lab labels its thinking knob with words like low / medium / high — but they mean wildly different things. At nominal <code>low</code>, <code>gpt-5.5</code> and <code>gemini-3.1-pro</code> each spend 700–840 reasoning tokens; <code>opus-4-8</code> spends <strong>48</strong>. Opus's adaptive thinking is deeply reluctant — it often declines to think at all on the lower settings, and only really engages at the top of its ladder.</p>
+<figure><div id="fig4" class="plot"></div>
+<figcaption>Reasoning tokens actually consumed at each nominal thinking level, per model.</figcaption></figure>
+<p class="takeaway">"Thinking level" is not a common currency. Comparing models by label is comparing apples to a thermostat.</p>
+
+<h2>5 · Models think hardest right where they struggle</h2>
+<p>The flip side of adaptive thinking is encouraging: models <em>know</em> when a problem is hard. Group the 50 problems by how well the models did on them, and reasoning spend climbs monotonically — from ~780 tokens on the easy problems to ~2,500 on the ones everyone bombed. The deliberation is well-targeted; it just doesn't always rescue the answer.</p>
+<figure><div id="fig5" class="plot"></div>
+<figcaption>Mean reasoning tokens per problem, grouped by problem difficulty (mean accuracy across all models).</figcaption></figure>
+<p class="takeaway">Effort tracks difficulty almost perfectly — which is exactly why raw "accuracy vs tokens" bends downward.</p>
+
+<p class="parthead">Part II
+  <b>What kind of abstraction breaks them?</b>
+  <span>Widening to all 100 original problems — core low/medium/high ladder, <code>xhigh</code>/<code>max</code> dropped for cost — and sorting them by the <em>concept</em> each one hides. Pooled accuracy is <strong>0.62</strong>, but the average hides a steep structure.</span>
+</p>
+
+<h2>6 · One category is solved. The rest aren't.</h2>
+<p>Reading an intrinsic property of a single figure — its shape, size, or fill — is essentially done (<strong>0.90</strong>). Every other kind of abstraction lands between 0.46 and 0.71. The deeper a rule reaches into <em>relating, counting, or arranging multiple elements</em>, the worse it gets, bottoming out at collinearity and point-arrangement (<strong>0.46</strong>).</p>
+<figure><div id="fig6" class="plot"></div>
+<figcaption>Accuracy by concept type, all 100 problems, pooled across models &amp; thinking levels. Blue = properties of a figure; red = relations between elements; grey = other. (n problems in labels.)</figcaption></figure>
+<p>Grouped into two families, problems about <strong>intrinsic properties</strong> average <strong>0.685</strong>; problems about <strong>relations between elements</strong> average <strong>0.533</strong> — and the relational ones consume <em>more</em> reasoning tokens (1,715 vs 1,282) for the lower score. (The gap is narrower than it looked at 50 problems: the back half adds hard <em>counting</em> and <em>orientation</em> rules, so "property" stops being a synonym for "easy" — only basic shape/size/fill truly is.)</p>
+<p class="takeaway">Frontier models reliably read a single figure. The wall is everything that requires holding several figures in mind at once.</p>
+
+<h2>7 · Thinking doesn't buy back the hard concepts</h2>
+<p>Plot each concept's accuracy against the reasoning it triggered. The solved category (shape/size/fill) sits top-left: high accuracy, little thinking. The relational and arrangement concepts sit bottom-right: the models pour the <em>most</em> reasoning into them and still score the lowest. More deliberation tracks difficulty; it doesn't dissolve it — the same lesson §2 and §5 reached on the 50-cut, now resolved by <em>what</em> is hard rather than just how hard.</p>
+<figure><div id="fig7" class="plot"></div>
+<figcaption>Each point is a concept category: mean reasoning tokens (x) vs accuracy (y), bubble size ∝ #problems.</figcaption></figure>
+<p class="takeaway">Effort follows the hard problems around without catching them.</p>
+
+<h2>8 · Bongard's own difficulty curve</h2>
+<p>Bongard and Foundalis loosely ordered the 100 from gentle to fiendish, and the models trace that ordering: near-perfect on the first ten, sliding to a brutal stretch around problems <strong>#61–70 (0.28)</strong> — branch-positions, similarity judgments, separations — before a partial recovery. The first half averages 0.74; the second, <strong>0.51</strong>.</p>
+<figure><div id="fig8" class="plot"></div>
+<figcaption>Accuracy by problem-number decade across the original 100. The dashed line is overall mean (0.62).</figcaption></figure>
+<p class="takeaway">The puzzles humans rank as harder are exactly the ones the models lose — the difficulty ordering survives the jump from human to machine.</p>
+
+<h2>9 · Same rule, different picture</h2>
+<p>How much is the concept versus the drawing? <code>BP-36</code> and <code>BP-37</code> encode the <strong>identical</strong> rule — <em>"triangle above circle"</em> — on different boards, and the models ace one, faceplant the other.</p>
+<div class="pair">
+  <figure><img class="board" src="img/bp-036.png" alt="BP-36"><figcaption>BP-36 · "triangle above circle" · accuracy <b style="color:#7fbf7f">1.00</b></figcaption></figure>
+  <figure><img class="board" src="img/bp-037.png" alt="BP-37"><figcaption>BP-37 · same rule · accuracy <span class="score">0.36</span></figcaption></figure>
+</div>
+<p class="takeaway">Identical abstraction, 64-point gap. For relational rules, how it's drawn matters as much as what it means.</p>
+
+<h2>10 · The boards nobody solved</h2>
+<p>Two problems were answered correctly by <em>no model at any thinking level</em>: <code>BP-65</code> (a <em>set</em> of triangles elongated horizontally vs vertically — a property of the arrangement, not any one figure) and <code>BP-82</code> (the crosses' convex hull forms an equilateral triangle). The rest of the bottom six are branch-position, counting-of-parts, and spatial-containment — the relational frontier in pictures.</p>
+<div class="gallery">
+  <figure><img class="board" src="img/bp-065.png"><figcaption>BP-65 · set elongated horiz. vs vert. · <span class="score">0.00</span></figcaption></figure>
+  <figure><img class="board" src="img/bp-082.png"><figcaption>BP-82 · convex hull = equilateral triangle · <span class="score">0.00</span></figcaption></figure>
+  <figure><img class="board" src="img/bp-067.png"><figcaption>BP-67 · right branch begins higher · <span class="score">0.10</span></figcaption></figure>
+  <figure><img class="board" src="img/bp-086.png"><figcaption>BP-86 · three parts vs five parts · <span class="score">0.15</span></figcaption></figure>
+  <figure><img class="board" src="img/bp-046.png"><figcaption>BP-46 · triangle on top of circle · <span class="score">0.18</span></figcaption></figure>
+  <figure><img class="board" src="img/bp-055.png"><figcaption>BP-55 · circle left/right of cavity · <span class="score">0.20</span></figcaption></figure>
+</div>
+<p class="takeaway">The unsolved frontier: arrangement-level properties and "where is this relative to that?"</p>
+
+<hr>
+<div class="note">
+<h2>Method &amp; caveats</h2>
+<ul>
+<li><strong>Task:</strong> rule-induction — the model sees the full 12-box board and outputs the left/right rule as JSON. Scored 0 / 0.5 / 1 against the Foundalis solution by an LLM judge (<code>gpt-5-mini</code>). This is <em>not</em> human-validated, and not the binary held-out-classification protocol used elsewhere — treat absolute numbers as indicative.</li>
+<li><strong>Two slices.</strong> Part I (§1–5) is the deep thinking/cost sweep on Foundalis #1–50 (the easier classics), one attempt per cell, n=50 per (model × level) except Opus <code>xhigh</code>/<code>max</code> (n=20, capped for cost) — 589 calls, ~$22. Part II (§6–10) widens to all 100 with the core low/medium/high ladder (OpenAI also <code>none</code>), <code>xhigh</code>/<code>max</code> excluded for cost — ~1,080 calls, ~$37 total API. Because the slices differ, Part I's absolute accuracies run higher than Part II's pooled 0.62 (Part I omits the harder back half).</li>
+<li><strong>Models:</strong> <code>gpt-5.5</code>, <code>claude-opus-4-8</code>, <code>gemini-3.1-pro-preview</code> (May 2026). Thinking via each provider's native control: OpenAI <code>reasoning_effort</code>, Anthropic adaptive <code>output_config.effort</code>, Google <code>thinkingLevel</code>.</li>
+<li><strong>Concept tags</strong> (§6–7) are our hand assignment of each of the 100 rules to one of eight categories; the property/relation split is robust to reasonable re-bucketing, but individual boundary calls (e.g. is "counting parts" a property or a relation?) are debatable. 4–23 problems per concept bar — directional, not definitive.</li>
+<li><strong>Confound:</strong> §2's downturn is partly because token spend tracks difficulty (§5); the within-difficulty check only partly survives. No repeats, so single-run variance is unmeasured. Boards © Harry Foundalis / M. Bongard, shown for research.</li>
+</ul>
+<p style="margin-bottom:0">Explore the full dataset yourself → <a href="index.html">interactive viewer</a>.</p>
+</div>
+
+<script>
+const C = { openai:"#10a37f", anthropic:"#d97757", google:"#4285f4" };
+const PROP="#4285f4", REL="#d9534f", OTH="#999";
+const LV = ["none","low","medium","high","xhigh","max"];
+const cfg = { displayModeBar:false, responsive:true };
+const base = { margin:{t:10,r:14,b:46,l:54}, legend:{orientation:"h", y:1.14}, font:{family:"ui-monospace, Menlo, monospace", size:12} };
+
+/* ===== Part I — first-50 thinking/cost sweep ===== */
+
+// Fig 1: accuracy x effort x provider
+Plotly.newPlot("fig1", [
+  { type:"scatter", mode:"lines+markers", name:"gpt-5.5", x:LV, y:[0.45,0.80,0.88,0.84,0.929,null], marker:{color:C.openai,size:9}, line:{color:C.openai,width:2} },
+  { type:"scatter", mode:"lines+markers", name:"gemini-3.1-pro", x:LV, y:[null,0.80,0.87,0.86,null,null], marker:{color:C.google,size:9}, line:{color:C.google,width:2} },
+  { type:"scatter", mode:"lines+markers", name:"opus-4-8", x:LV, y:[null,0.56,0.56,0.65,0.675,0.825], marker:{color:C.anthropic,size:9}, line:{color:C.anthropic,width:2} },
+], {...base, xaxis:{title:"thinking level"}, yaxis:{title:"accuracy", range:[0,1]}}, cfg);
+
+// Fig 2: pooled accuracy vs reasoning-token bin (inverted U)
+const binLabels = ["0","1–299","300–799","800–1499","1500–2999","3000+"];
+const binAcc = [0.555,0.788,0.885,0.822,0.836,0.608];
+const binN = [137,92,152,76,58,74];
+Plotly.newPlot("fig2", [
+  { type:"scatter", mode:"lines+markers+text", x:binLabels, y:binAcc, text:binN.map(n=>"n="+n), textposition:"top center",
+    marker:{color:"#3b6fb0",size:11}, line:{color:"#3b6fb0",width:2.5}, name:"accuracy" },
+], {...base, showlegend:false, xaxis:{title:"reasoning tokens spent (binned)"}, yaxis:{title:"accuracy", range:[0,1]}}, cfg);
+
+// Fig 3: cost vs accuracy frontier (log x)
+function pts(prov, arr){ return {
+  type:"scatter", mode:"markers+text", name:prov,
+  x:arr.map(d=>d[0]), y:arr.map(d=>d[1]), text:arr.map(d=>d[2]), textposition:"top center",
+  marker:{color:C[prov], size:12}, textfont:{size:10, color:"#555"} };
+}
+Plotly.newPlot("fig3", [
+  pts("openai", [[0.001,0.45,"none"],[0.0084,0.80,"low"],[0.017,0.88,"med"],[0.0263,0.84,"high"],[0.0286,0.929,"xhigh"]]),
+  pts("google", [[0.0131,0.80,"low"],[0.0163,0.87,"med"],[0.0319,0.86,"high"]]),
+  pts("anthropic", [[0.0155,0.56,"low"],[0.0435,0.56,"med"],[0.0614,0.65,"high"],[0.1461,0.675,"xhigh"],[0.3097,0.825,"max"]]),
+], {...base, xaxis:{title:"cost per call (USD, log)", type:"log"}, yaxis:{title:"accuracy", range:[0.3,1]}}, cfg);
+
+// Fig 4: reasoning tokens by nominal level
+Plotly.newPlot("fig4", [
+  { type:"bar", name:"gpt-5.5", x:LV, y:[0,739,1583,2507,2734,null], marker:{color:C.openai} },
+  { type:"bar", name:"gemini-3.1-pro", x:LV, y:[null,838,1105,2411,null,null], marker:{color:C.google} },
+  { type:"bar", name:"opus-4-8", x:LV, y:[null,48,417,653,1775,3943], marker:{color:C.anthropic} },
+], {...base, barmode:"group", xaxis:{title:"nominal thinking level"}, yaxis:{title:"reasoning tokens spent"}}, cfg);
+
+// Fig 5: reasoning tokens by problem difficulty band
+Plotly.newPlot("fig5", [
+  { type:"bar", x:["easy (acc ≥ .8)","mid (.4–.8)","hard (< .4)"], y:[780,1627,2502],
+    marker:{color:["#7fbf7f","#e6b34d","#d9534f"]}, text:["25 problems","19 problems","6 problems"], textposition:"outside" },
+], {...base, showlegend:false, xaxis:{title:"problem difficulty (by mean accuracy)"}, yaxis:{title:"mean reasoning tokens"}}, cfg);
+
+/* ===== Part II — all-100 concept analysis ===== */
+
+// category: name, acc, tok, n, color
+const cat = [
+  ["Shape / size / fill",0.90,581,16,PROP],
+  ["Similarity / identity",0.71,1229,4,REL],
+  ["Other abstract",0.65,1182,4,OTH],
+  ["Counting",0.62,1616,13,PROP],
+  ["Contour / curvature / topology",0.60,1716,16,PROP],
+  ["Orientation",0.58,1275,12,PROP],
+  ["Spatial relation",0.54,1652,23,REL],
+  ["Collinearity / arrangement",0.46,1999,12,REL],
+];
+
+// Fig 6: accuracy by concept
+Plotly.newPlot("fig6", [{
+  type:"bar", x:cat.map(c=>c[0]), y:cat.map(c=>c[1]), marker:{color:cat.map(c=>c[4])},
+  text:cat.map(c=>"n="+c[3]), textposition:"outside",
+}], {...base, margin:{t:10,r:14,b:120,l:56}, showlegend:false, yaxis:{title:"accuracy", range:[0,1.0]}, xaxis:{tickangle:-35}}, cfg);
+
+// Fig 7: accuracy vs reasoning tokens, per concept
+Plotly.newPlot("fig7", [{
+  type:"scatter", mode:"markers+text", x:cat.map(c=>c[2]), y:cat.map(c=>c[1]),
+  text:cat.map(c=>c[0].split(" /")[0]), textposition:"top center", textfont:{size:10,color:"#555"},
+  marker:{ size:cat.map(c=>8+c[3]), color:cat.map(c=>c[4]) },
+}], {...base, margin:{t:10,r:14,b:50,l:56}, showlegend:false,
+  xaxis:{title:"mean reasoning tokens (per concept)"}, yaxis:{title:"accuracy", range:[0.35,1.0]}}, cfg);
+
+// Fig 8: difficulty curve by decade
+const dec=["1–10","11–20","21–30","31–40","41–50","51–60","61–70","71–80","81–90","91–100"];
+const dacc=[0.90,0.76,0.84,0.66,0.54,0.54,0.28,0.57,0.45,0.72];
+Plotly.newPlot("fig8", [
+  { type:"scatter", mode:"lines", x:dec, y:Array(10).fill(0.62), line:{dash:"dash",color:"#bbb",width:1.5}, hoverinfo:"skip", name:"mean" },
+  { type:"scatter", mode:"lines+markers", x:dec, y:dacc, line:{color:"#3b6fb0",width:2.5}, marker:{size:8,color:"#3b6fb0"}, name:"accuracy" },
+], {...base, margin:{t:10,r:14,b:64,l:56}, showlegend:false, xaxis:{title:"Bongard problem number", tickangle:-30}, yaxis:{title:"accuracy", range:[0,1.0]}}, cfg);
+</script>
+</body>
+</html>

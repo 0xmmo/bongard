@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bongard × Thinking-Level — data explorer</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+  :root { --fg:#1b1b1b; --muted:#6b6b6b; --line:#e6e6e6; --bg:#fff; --accent:#3b6fb0; }
+  * { box-sizing: border-box; }
+  body { font: 13.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg); background: var(--bg); margin: 0; padding: 22px 26px; max-width: 1080px; }
+  h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
+  .sub { color: var(--muted); margin: 2px 0 16px; }
+  .bar { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .ctl { display: flex; flex-direction: column; gap: 3px; }
+  .ctl label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+  select { font: inherit; padding: 4px 6px; border: 1px solid #cfcfcf; background: #fafafa; }
+  #meta { color: var(--muted); }
+  button { font: inherit; padding: 4px 10px; border: 1px solid #cfcfcf; background: #fafafa; cursor: pointer; }
+  figure { margin: 18px 0 0; }
+  figcaption { color: var(--muted); margin: 0 0 4px; font-size: 12px; }
+  .plot { width: 100%; height: 360px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 20px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 5px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+  thead th { color: var(--muted); font-weight: 600; cursor: pointer; }
+  .foot { color: var(--muted); margin-top: 22px; font-size: 11.5px; }
+  .err { color: #b00; }
+  code { background:#f3f3f3; padding:0 4px; border-radius:3px; }
+</style>
+</head>
+<body>
+  <h1>Bongard problems × frontier-model thinking level</h1>
+  <p class="sub"><a href="post.html">📄 read the write-up — “Does thinking make a model smarter?”</a></p>
+  <p class="sub" id="meta">loading…</p>
+
+  <div class="bar">
+    <div class="ctl"><label for="provider">provider</label>
+      <select id="provider"><option value="">all</option></select></div>
+    <div class="ctl"><label for="level">thinking</label>
+      <select id="level"><option value="">all</option></select></div>
+    <div class="ctl"><label for="problem">problem</label>
+      <select id="problem"><option value="">all</option></select></div>
+    <div class="ctl"><label for="xaxis">x axis</label>
+      <select id="xaxis">
+        <option value="thinking_level">thinking level</option>
+        <option value="model">model</option>
+        <option value="problem_id">problem</option>
+      </select></div>
+    <div class="ctl"><label for="yaxis">y metric</label>
+      <select id="yaxis">
+        <option value="judge_score">accuracy (judged)</option>
+        <option value="reasoning_tokens">reasoning tokens</option>
+        <option value="output_tokens">output tokens</option>
+        <option value="input_tokens">input tokens</option>
+        <option value="cost_usd">cost (USD)</option>
+        <option value="total_ms">latency (ms)</option>
+        <option value="parsed_confidence">model confidence</option>
+      </select></div>
+    <div class="ctl"><label for="agg">aggregate</label>
+      <select id="agg">
+        <option value="mean">mean</option>
+        <option value="median">median</option>
+        <option value="sum">sum</option>
+        <option value="count">count</option>
+      </select></div>
+    <button id="reload" title="reload data">⟳ reload</button>
+  </div>
+
+  <figure>
+    <figcaption id="cap1"></figcaption>
+    <div id="plot1" class="plot"></div>
+  </figure>
+
+  <figure>
+    <figcaption>y metric vs reasoning tokens spent — one point per call (color = model, symbol = thinking level)</figcaption>
+    <div id="plot2" class="plot"></div>
+  </figure>
+
+  <table id="summary"><thead><tr>
+    <th>model</th><th>thinking</th><th>n</th><th>accuracy</th><th>reason tok</th><th>out tok</th><th>cost $</th><th>latency ms</th>
+  </tr></thead><tbody></tbody></table>
+
+  <p class="foot"><a href="post.html">write-up →</a> · data via <code>data/results.js</code> · plotly 2.35 · all aggregation client-side · <span id="rendered">—</span></p>
+
+<!-- data/results.js (window.RESULTS) is loaded dynamically + cache-busted below, so reload always gets the latest export (works on file://) -->
+<script>
+const THINK_ORDER = ["none", "off", "low", "medium", "high", "xhigh", "max"];
+const PALETTE = { openai: "#10a37f", anthropic: "#d97757", google: "#4285f4" };
+const SYMBOLS = { none: "circle-open", off: "circle", low: "square", medium: "diamond", high: "star", xhigh: "triangle-up", max: "hexagram" };
+
+let ROWS = [];
+
+function mean(xs){ const v=xs.filter(n=>n!=null&&!Number.isNaN(n)); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null; }
+function median(xs){ const v=xs.filter(n=>n!=null&&!Number.isNaN(n)).sort((a,b)=>a-b); if(!v.length)return null; const m=Math.floor(v.length/2); return v.length%2? v[m] : (v[m-1]+v[m])/2; }
+function sum(xs){ const v=xs.filter(n=>n!=null&&!Number.isNaN(n)); return v.length? v.reduce((a,b)=>a+b,0):null; }
+function aggregate(xs, how){ return how==="mean"?mean(xs): how==="median"?median(xs): how==="sum"?sum(xs): xs.filter(n=>n!=null).length; }
+
+const modelLabel = r => `${r.provider}:${r.model}`;
+
+function uniqueSorted(vals, order){
+  const u=[...new Set(vals)];
+  if(order) return u.sort((a,b)=>order.indexOf(a)-order.indexOf(b));
+  return u.sort();
+}
+
+function fillSelect(id, vals){
+  const sel=document.getElementById(id);
+  for(const v of vals){ const o=document.createElement("option"); o.value=v; o.textContent=v; sel.appendChild(o); }
+}
+
+function filtered(){
+  const prov=document.getElementById("provider").value;
+  const lvl=document.getElementById("level").value;
+  const prob=document.getElementById("problem").value;
+  return ROWS.filter(r => (!prov||r.provider===prov) && (!lvl||r.thinking_level===lvl) && (!prob||r.problem_id===prob));
+}
+
+function render(){
+  const xKey=document.getElementById("xaxis").value;
+  const yKey=document.getElementById("yaxis").value;
+  const how=document.getElementById("agg").value;
+  const rows=filtered();
+
+  // ---- Figure 1: x = chosen axis, series = model. Use markers for the
+  // many-category problem axis (a zero-height bar is invisible, so a 0 score
+  // looks "missing" — markers make zeros visible dots). Bars otherwise. ----
+  const xOrder = xKey==="thinking_level" ? THINK_ORDER : null;
+  const xCats = uniqueSorted(rows.map(r=>r[xKey]), xOrder);
+  const models = uniqueSorted(rows.map(modelLabel));
+  const asMarkers = xKey==="problem_id";
+  const traces1 = models.map(m=>{
+    const prov=m.split(":")[0];
+    const y = xCats.map(c=> aggregate(rows.filter(r=>r[xKey]===c && modelLabel(r)===m).map(r=>r[yKey]), how));
+    return asMarkers
+      ? { type:"scatter", mode:"markers", name:m, x:xCats, y,
+          marker:{ color: PALETTE[prov]||"#888", size:9, opacity:0.85 } }
+      : { type:"bar", name:m, x:xCats, y, marker:{ color: PALETTE[prov]||"#888" } };
+  });
+  const layout1 = {
+    margin:{t:8,r:10,b:80,l:62},
+    yaxis:{ title:`${how}(${yKey})`, rangemode:"tozero" },
+    xaxis:{ title:xKey, tickangle: asMarkers ? -60 : 0, type:"category" },
+    legend:{ orientation:"h", y:1.16 },
+  };
+  if(!asMarkers) layout1.barmode="group";
+  Plotly.newPlot("plot1", traces1, layout1, {displayModeBar:false, responsive:true});
+  document.getElementById("cap1").textContent = `${how} of ${yKey} by ${xKey} (series = model) — ${rows.length} calls${asMarkers?" · markers (0 = visible dot, not missing)":""}`;
+
+  // ---- Figure 2: scatter y metric vs reasoning tokens ----
+  const traces2 = models.map(m=>{
+    const sub=rows.filter(r=>modelLabel(r)===m);
+    const prov=m.split(":")[0];
+    return {
+      type:"scatter", mode:"markers", name:m,
+      x:sub.map(r=>r.reasoning_tokens),
+      y:sub.map(r=>r[yKey]),
+      text:sub.map(r=>`${r.problem_id} · ${r.thinking_level}`),
+      marker:{ color:PALETTE[prov]||"#888", size:11, symbol:sub.map(r=>SYMBOLS[r.thinking_level]||"circle"), line:{width:0.5,color:"#333"} },
+      hovertemplate:`%{text}<br>reason tok=%{x}<br>${yKey}=%{y}<extra>${m}</extra>`,
+    };
+  });
+  Plotly.newPlot("plot2", traces2, {
+    margin:{t:8,r:10,b:55,l:62},
+    xaxis:{ title:"reasoning tokens", rangemode:"tozero" },
+    yaxis:{ title:yKey, rangemode:"tozero" },
+    legend:{ orientation:"h", y:1.16 },
+  }, {displayModeBar:false, responsive:true});
+
+  // ---- Summary table ----
+  const tb=document.querySelector("#summary tbody"); tb.innerHTML="";
+  const allModels=uniqueSorted(ROWS.map(modelLabel));
+  for(const m of allModels){
+    for(const lvl of THINK_ORDER){
+      const sub=ROWS.filter(r=>modelLabel(r)===m && r.thinking_level===lvl);
+      if(!sub.length) continue;
+      const f=(x,d)=> x==null?"—":x.toFixed(d);
+      const tr=document.createElement("tr");
+      tr.innerHTML =
+        `<td>${m}</td><td>${lvl}</td><td>${sub.length}</td>`+
+        `<td>${f(mean(sub.map(r=>r.judge_score)),2)}</td>`+
+        `<td>${f(mean(sub.map(r=>r.reasoning_tokens)),0)}</td>`+
+        `<td>${f(mean(sub.map(r=>r.output_tokens)),0)}</td>`+
+        `<td>${f(mean(sub.map(r=>r.cost_usd)),4)}</td>`+
+        `<td>${f(mean(sub.map(r=>r.total_ms)),0)}</td>`;
+      tb.appendChild(tr);
+    }
+  }
+}
+
+function loadResultsScript(){
+  return new Promise((resolve)=>{
+    const s=document.createElement("script");
+    s.src="data/results.js?cb="+Date.now(); // cache-bust: reload always gets the latest export
+    s.onload=()=>resolve(); s.onerror=()=>resolve();
+    document.head.appendChild(s);
+  });
+}
+
+async function load(){
+  await loadResultsScript();
+  let rows;
+  if (Array.isArray(window.RESULTS)) {
+    rows = window.RESULTS;
+  } else {
+    try { rows = await (await fetch("data/results.json",{cache:"no-cache"})).json(); }
+    catch(e){ document.getElementById("meta").innerHTML='<span class="err">no data — run `npm run viz` (or `npm run export`).</span>'; return; }
+  }
+  ROWS = rows.filter(r=>r.status==="complete");
+  const provs=uniqueSorted(ROWS.map(r=>r.provider));
+  const lvls=uniqueSorted(ROWS.map(r=>r.thinking_level), THINK_ORDER);
+  const probs=uniqueSorted(ROWS.map(r=>r.problem_id));
+  // (re)populate filter selects once
+  if(document.getElementById("provider").options.length<=1){ fillSelect("provider",provs); fillSelect("level",lvls); fillSelect("problem",probs); }
+  document.getElementById("meta").textContent =
+    `${ROWS.length} completed calls · ${uniqueSorted(ROWS.map(modelLabel)).length} models · levels: ${lvls.join(", ")} · ${probs.length} problems`;
+  document.getElementById("rendered").textContent = new Date().toISOString();
+  render();
+}
+
+for(const id of ["provider","level","problem","xaxis","yaxis","agg"]) document.getElementById(id).addEventListener("change", render);
+document.getElementById("reload").addEventListener("click", load);
+load();
+</script>
+</body>
+</html>

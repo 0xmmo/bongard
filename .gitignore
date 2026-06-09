@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+# Local SQLite DB + downloaded/rendered images live in /data — anchored so it
+# does NOT match docs/data/, which holds the committed static export.
+/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.env

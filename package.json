@@ -1,0 +1,27 @@
+{
+  "name": "bongard",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "migrate": "tsx src/migrate.ts",
+    "fetch:foundalis": "tsx src/datasets/foundalis.ts",
+    "estimate": "tsx src/estimate.ts",
+    "run": "tsx src/runner.ts",
+    "score": "tsx src/score.ts",
+    "export": "tsx src/export.ts",
+    "viz": "tsx src/viz.ts"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.14.0",
+    "cheerio": "^1.0.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
